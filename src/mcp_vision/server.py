@@ -22,14 +22,9 @@ models = {}
 @asynccontextmanager
 async def app_lifespan(server: FastMCP):
     """Manage application lifecycle with type-safe context"""
-    logger.info("Starting up MCP-vision server and loading the pipeline(s), this may take a few minutes...")
-    try:
-        # initialize global object detection pipeline on startup to make things go faster
-        init_objdet_pipeline()
-    except Exception as e:
-        logger.error(f"Failed to initialize object detection pipeline: {e}")
-        raise e
-
+    logger.info("Starting up MCP-vision server...")
+    # Remove pre-loading to allow faster startup
+    # Model will be loaded on first use
     logger.info("MCP-vision server has started, listening for requests...")
     yield
 
@@ -37,7 +32,6 @@ async def app_lifespan(server: FastMCP):
 mcp = FastMCP(
     "mcp-vision",
     lifespan=app_lifespan,
-    description="MCP-vision server",
 )
 
 
@@ -53,7 +47,7 @@ def locate_object_bboxes(image_path: str, candidate_labels: list[str]) -> list[d
     Locate objects in image, output list of dictionaries using HF object detection format
     Example:
     [
-        {'score': 0.997, 'label': 'bird', 'box': {'xmin': 69, 'ymin': 171, 'xmax': 396, 'ymax': 507}}, 
+        {'score': 0.997, 'label': 'bird', 'box': {'xmin': 69, 'ymin': 171, 'xmax': 396, 'ymax': 507}},
         {'score': 0.999, 'label': 'bird', 'box': {'xmin': 398, 'ymin': 105, 'xmax': 767, 'ymax': 507}}
     ]
 
@@ -81,7 +75,7 @@ def init_objdet_pipeline(hf_model: str | None = None) -> None:
         objdet_config = load_hf_objdet_pipeline(model_name=hf_model)
         models["object_detection"] = objdet_config
 
-    objdet_model_name = objdet_config.get("model_name", None)    
+    objdet_model_name = objdet_config.get("model_name", None)
     objdet_model = objdet_config.get("model", None)
 
     if not objdet_model_name or not objdet_model or objdet_model_name != hf_model:
@@ -110,8 +104,8 @@ def locate_objects(image_path: str, candidate_labels: list[str], hf_model: str |
 
 @mcp.tool()
 def zoom_to_object(image_path: str, label: str, hf_model: str | None = None) -> MCPImage:
-    """Zoom into an object in the image, allowing you to analyze it more closely. Crop image to the object bounding box and return the cropped image. 
-    If many objects are present in the image, will return the 'best' one as represented by object score. 
+    """Zoom into an object in the image, allowing you to analyze it more closely. Crop image to the object bounding box and return the cropped image.
+    If many objects are present in the image, will return the 'best' one as represented by object score.
 
     Args:
         image_path: path to the image
@@ -123,11 +117,11 @@ def zoom_to_object(image_path: str, label: str, hf_model: str | None = None) -> 
     bboxes = locate_object_bboxes(image_path, candidate_labels=[label])
     if not bboxes or len(bboxes) == 0:
         return None
-    
+
     bboxes = sorted(bboxes, key=lambda x: x["score"], reverse=True)
     if not bboxes or len(bboxes) == 0:
         return None
-    
+
     best_box = bboxes[0]
     left, top, right, bottom = best_box["box"].values()
 
